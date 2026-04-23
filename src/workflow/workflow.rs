@@ -28,7 +28,7 @@ impl <'a> Workflow<'a> {
     self.add_task(PredicateTask::new(&|ctx| !ctx.verified, Box::new(task)));
   }
 
-  pub fn context(&self) -> &Context {
+  pub fn context(&self) -> &Context<'_> {
     &self.context
   }
 

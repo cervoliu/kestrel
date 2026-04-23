@@ -132,7 +132,7 @@ impl State {
     self.heap[location.to_index()].clone()
   }
 
-  pub fn read_var(&self, var: &String) -> VarRead {
+  pub fn read_var(&self, var: &String) -> VarRead<'_> {
     let (loc, size) = self.vars.get(var).unwrap();
     match size {
       1 => VarRead::Value(self.read_loc(loc)),
@@ -202,7 +202,7 @@ impl State {
     }
   }
 
-  fn clookup(&self, aexp: &CondAExpr) -> VarRead {
+  fn clookup(&self, aexp: &CondAExpr) -> VarRead<'_> {
     match aexp {
       CondAExpr::Var(id) => self.read_var(id),
       CondAExpr::QualifiedVar{exec, name} => {
