@@ -11,8 +11,6 @@ pub use trace::Tag;
 pub use trace::{Trace, TraceState, TraceStateValue};
 
 use crate::crel::ast::*;
-use uuid::Uuid;
-
 pub fn run<'a>(stmt: &Statement, state: State, max_trace: usize,
            fundefs: Option<&'a HashMap<String, FunDef>>) -> Execution<'a> {
   let mut exec = Execution::new(max_trace, fundefs);
@@ -73,18 +71,17 @@ fn eval_statement(stmt: &Statement, exec: &mut Execution) {
       }
       exec.set_return_flag();
     },
-    Statement::While{condition, body, is_runoff, is_merged, runoff_link_id, ..} => {
-      let id = Uuid::new_v4();
+    Statement::While{id, condition, body, is_runoff, is_merged, runoff_link_id, ..} => {
       let (start_tag, head_tag, end_tag) = if *is_merged {
-        (Tag::MergedStart{id, runoff_link_id: runoff_link_id.clone()},
-         Tag::MergedHead{id, runoff_link_id: runoff_link_id.clone()},
-         Tag::MergedEnd{id, runoff_link_id: runoff_link_id.clone()})
+        (Tag::MergedStart{id: *id, runoff_link_id: runoff_link_id.clone()},
+         Tag::MergedHead{id: *id, runoff_link_id: runoff_link_id.clone()},
+         Tag::MergedEnd{id: *id, runoff_link_id: runoff_link_id.clone()})
       } else if *is_runoff {
-        (Tag::RunoffStart{id, runoff_link_id: runoff_link_id.clone()},
-         Tag::RunoffHead{id, runoff_link_id: runoff_link_id.clone()},
-         Tag::RunoffEnd{id, runoff_link_id: runoff_link_id.clone()})
+        (Tag::RunoffStart{id: *id, runoff_link_id: runoff_link_id.clone()},
+         Tag::RunoffHead{id: *id, runoff_link_id: runoff_link_id.clone()},
+         Tag::RunoffEnd{id: *id, runoff_link_id: runoff_link_id.clone()})
       } else {
-        (Tag::LoopStart(id), Tag::LoopHead(id), Tag::LoopEnd(id))
+        (Tag::LoopStart(*id), Tag::LoopHead(*id), Tag::LoopEnd(*id))
       };
 
       exec.push_tag(start_tag);
@@ -330,7 +327,7 @@ mod test {
     // expected.push_state(&state(vec!(("x", 0), ("y", 5))));
     // expected.push_state(&state(vec!(("x", 1), ("y", 5))));
     // expected.push_state(&state(vec!(("x", 1), ("y", 6))));
-    assert_eq!(Trace::new(), run(&body(prog), State::new(), 100).trace);
+    assert_eq!(Trace::new(), run(&body(prog), State::new(), 100, None).trace);
   }
 
   #[test]
@@ -356,7 +353,7 @@ mod test {
     // expected.push_state(&state(vec!(("x", 0),   ("y", 0))));
     // expected.push_state(&state(vec!(("x", 0),   ("y", 1))));
     // expected.push_state(&state(vec!(("x", 100), ("y", 1))));
-    assert_eq!(Trace::new(), run(&body(prog), State::new(), 100).trace);
+    assert_eq!(Trace::new(), run(&body(prog), State::new(), 100, None).trace);
   }
 
   #[test]
@@ -371,13 +368,15 @@ mod test {
          }
          int z = 100;
        }".to_string());
+    let body = body(prog);
+    let id = loop_id(&body);
     let mut expected = Trace::new();
-    expected.push_state(Tag::LoopStart, &state(vec!(("x", 0), ("y", 5))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 0), ("y", 5))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 1), ("y", 4))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 2), ("y", 3))));
-    expected.push_state(Tag::LoopEnd, &state(vec!(("x", 3), ("y", 2))));
-    assert_eq!(expected, run(&body(prog), State::new(), 100).trace);
+    expected.push_state(Tag::LoopStart(id), &state(vec!(("x", 0), ("y", 5))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 0), ("y", 5))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 1), ("y", 4))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 2), ("y", 3))));
+    expected.push_state(Tag::LoopEnd(id), &state(vec!(("x", 3), ("y", 2))));
+    assert_eq!(expected, run(&body, State::new(), 100, None).trace);
   }
 
   #[test]
@@ -393,11 +392,13 @@ mod test {
          }
          int z = 100;
        }".to_string());
+    let body = body(prog);
+    let id = loop_id(&body);
     let mut expected = Trace::new();
-    expected.push_state(Tag::LoopStart, &state(vec!(("x", 0), ("y", 5))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 0), ("y", 5))));
-    expected.push_state(Tag::LoopEnd, &state(vec!(("x", 1), ("y", 5))));
-    assert_eq!(expected, run(&body(prog), State::new(), 100).trace);
+    expected.push_state(Tag::LoopStart(id), &state(vec!(("x", 0), ("y", 5))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 0), ("y", 5))));
+    expected.push_state(Tag::LoopEnd(id), &state(vec!(("x", 1), ("y", 5))));
+    assert_eq!(expected, run(&body, State::new(), 100, None).trace);
   }
 
   #[test]
@@ -409,13 +410,15 @@ mod test {
            x = x + 1;
          }
        }".to_string());
+    let body = body(prog);
+    let id = loop_id(&body);
     let mut expected = Trace::new();
-    expected.push_state(Tag::LoopStart, &state(vec!(("x", 0))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 0))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 1))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 2))));
-    expected.push_state(Tag::LoopHead, &state(vec!(("x", 3))));
-    assert_eq!(expected, run(&body(prog), State::new(), 5).trace);
+    expected.push_state(Tag::LoopStart(id), &state(vec!(("x", 0))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 0))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 1))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 2))));
+    expected.push_state(Tag::LoopHead(id), &state(vec!(("x", 3))));
+    assert_eq!(expected, run(&body, State::new(), 5, None).trace);
   }
 
   #[test]
@@ -429,13 +432,15 @@ mod test {
            i = i + 1;
          }
        }".to_string());
+    let body = body(prog);
+    let id = loop_id(&body);
     let mut expected = Trace::new();
-    expected.push_state(Tag::LoopStart, &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(0)))));
-    expected.push_state(Tag::LoopHead, &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(0)))));
-    expected.push_state(Tag::LoopHead, &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(1)))));
-    expected.push_state(Tag::LoopHead, &arr_state(vec!(("x", vec!(0, 1, 0)), ("i", vec!(2)))));
-    expected.push_state(Tag::LoopEnd, &arr_state(vec!(("x", vec!(0, 1, 2)), ("i", vec!(3)))));
-    assert_eq!(expected, run(&body(prog), State::new(), 100).trace);
+    expected.push_state(Tag::LoopStart(id), &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(0)))));
+    expected.push_state(Tag::LoopHead(id), &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(0)))));
+    expected.push_state(Tag::LoopHead(id), &arr_state(vec!(("x", vec!(0, 0, 0)), ("i", vec!(1)))));
+    expected.push_state(Tag::LoopHead(id), &arr_state(vec!(("x", vec!(0, 1, 0)), ("i", vec!(2)))));
+    expected.push_state(Tag::LoopEnd(id), &arr_state(vec!(("x", vec!(0, 1, 2)), ("i", vec!(3)))));
+    assert_eq!(expected, run(&body, State::new(), 100, None).trace);
   }
 
   pub fn state(mapping: Vec<(&str, i32)>) -> State {
@@ -465,6 +470,21 @@ mod test {
       CRel::FunctionDefinition{specifiers:_, name:_, params:_, body} => *body,
       CRel::Seq(crels) if !crels.is_empty() => body(crels[0].clone()),
       _ => panic!("Expected function definition, got: {:?}", crel),
+    }
+  }
+
+  fn loop_id(stmt: &Statement) -> uuid::Uuid {
+    match stmt {
+      Statement::Compound(items) | Statement::BasicBlock(items) => {
+        items.iter()
+          .find_map(|item| match item {
+            BlockItem::Declaration(_) => None,
+            BlockItem::Statement(stmt) => Some(loop_id(stmt)),
+          })
+          .expect("expected loop")
+      },
+      Statement::While{id, ..} => *id,
+      _ => panic!("Expected loop, got: {:?}", stmt),
     }
   }
 }
